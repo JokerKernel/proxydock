@@ -98,20 +98,11 @@ type xrayOutbound struct {
 	StreamSettings any    `json:"streamSettings,omitempty"`
 }
 
-type vlessOutboundSettings struct {
-	VNext []vlessServer `json:"vnext"`
-}
-
-type vlessServer struct {
-	Address string              `json:"address"`
-	Port    int                 `json:"port"`
-	Users   []vlessOutboundUser `json:"users"`
-}
-
-type vlessOutboundUser struct {
-	ID         string `json:"id"`
-	Encryption string `json:"encryption"`
-	Flow       string `json:"flow"`
+func vlessOutboundSettings(address string, port int, id string) map[string]any {
+	return map[string]any{
+		"address": address, "port": port, "id": id,
+		"encryption": "none", "flow": model.VisionFlow,
+	}
 }
 
 type routingSettings struct {
@@ -246,10 +237,8 @@ func (*Codec) RenderClient(n model.Node) ([]byte, error) {
 		},
 		Outbounds: []xrayOutbound{{
 			Protocol: "vless",
-			Settings: vlessOutboundSettings{VNext: []vlessServer{{
-				Address: n.Server, Port: n.Port, Users: []vlessOutboundUser{{ID: n.UUID, Encryption: "none", Flow: model.VisionFlow}},
-			}}},
-			Tag: "proxy", StreamSettings: &stream,
+			Settings: vlessOutboundSettings(n.Server, n.Port, n.UUID),
+			Tag:      "proxy", StreamSettings: &stream,
 		}, blockedOutbound()},
 		Routing: privateNetworkRouting(),
 	}

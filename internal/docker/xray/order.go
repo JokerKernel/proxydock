@@ -135,6 +135,8 @@ func xrayFieldPriority(object map[string]any) map[string]int {
 		order = []string{"address", "port", "network"}
 	case hasXrayKeys(object, "clients", "decryption"):
 		order = []string{"clients", "flow", "decryption", "fallbacks"}
+	case hasXrayKeys(object, "address", "port", "id"):
+		order = []string{"address", "port", "id", "encryption", "flow"}
 	case hasXrayKeys(object, "id", "flow"):
 		order = []string{"id", "level", "email", "encryption", "flow"}
 	case hasXrayKeys(object, "address", "port", "users"):
