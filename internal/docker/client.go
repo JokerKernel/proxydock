@@ -78,6 +78,9 @@ func (m *Manager) client(ctx context.Context, format, name string, relayOnly boo
 		switch format {
 		case "native":
 			output, err = m.codec.RenderClient(n)
+			if err == nil {
+				output, err = m.codec.FirewallForVersion(output, n.CoreVersion)
+			}
 		case "clash":
 			output, err = export.RenderClient(n)
 		}

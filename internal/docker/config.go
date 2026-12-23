@@ -401,6 +401,11 @@ func (m *Manager) applyConfig(ctx context.Context, md Metadata, in *inspection, 
 	if err := validateNode(n); err != nil {
 		return err
 	}
+	b, err := m.codec.FirewallForVersion(b, md.Version)
+	if err != nil {
+		m.op(phaseCheck, levelError, "校验结果", err.Error())
+		return &configurationValidationError{err}
+	}
 	old, readErr := readPrivate(m.paths.Config())
 	if readErr != nil && !os.IsNotExist(readErr) {
 		return readErr

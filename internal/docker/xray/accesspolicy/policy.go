@@ -4,11 +4,16 @@ package accesspolicy
 import (
 	"encoding/json"
 	"fmt"
+	"reflect"
 	"strconv"
 	"strings"
 
 	"proxydock/internal/docker/model"
 )
+
+func BlockSettings() map[string]any {
+	return map[string]any{"firewall": []any{map[string]any{"action": "block"}}}
+}
 
 const Prefix = "access-"
 const directTag = Prefix + "direct"
@@ -253,10 +258,13 @@ func Apply(root map[string]any, n model.Node) error {
 			s = map[string]any{}
 			copied["settings"] = s
 		}
-		s["finalRules"] = []any{map[string]any{"action": "allow"}}
+		delete(s, "finalRules")
+		if _, exists := s["firewall"]; !exists {
+			s["firewall"] = []any{map[string]any{"action": "allow"}}
+		}
 		outs = append(outs, copied)
 	}
-	outs = append(outs, map[string]any{"protocol": "blackhole", "settings": map[string]any{}, "tag": denyTag})
+	outs = append(outs, map[string]any{"protocol": "freedom", "settings": BlockSettings(), "tag": denyTag})
 	root["outbounds"] = outs
 	front := []any{}
 	add := func(groups []matchGroup, out, user, label string) {
@@ -296,7 +304,7 @@ func Apply(root map[string]any, n model.Node) error {
 		blocked := map[string]bool{}
 		for _, o := range outs {
 			m := object(o)
-			if m["protocol"] == "blackhole" {
+			if m["protocol"] == "blackhole" || (m["protocol"] == "freedom" && reflect.DeepEqual(m["settings"], BlockSettings())) {
 				blocked[str(m["tag"])] = true
 			}
 		}

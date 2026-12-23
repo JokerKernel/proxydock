@@ -331,52 +331,21 @@ func freedomHappyEyeballsStream() map[string]any {
 func freedomDirectSettings() map[string]any {
 	return map[string]any{
 		"domainStrategy": "AsIs",
-		"finalRules":     []any{map[string]any{"action": "allow"}},
+		"firewall":       []any{map[string]any{"action": "allow"}},
 	}
-}
-
-func ensureDirectAllowFinalRule(settings map[string]any) {
-	if _, exists := settings["finalRules"]; exists {
-		return
-	}
-	settings["finalRules"] = []any{map[string]any{"action": "allow"}}
 }
 
 func clearDirectRacingAllow(settings map[string]any) {
-	raw, exists := settings["finalRules"]
-	if !exists {
-		return
-	}
-	rules, ok := raw.([]any)
-	if !ok {
-		delete(settings, "finalRules")
-		return
-	}
-	kept := make([]any, 0, len(rules))
-	for _, item := range rules {
-		rule, ok := item.(map[string]any)
-		if !ok || !isDirectRacingAllow(rule) {
-			kept = append(kept, item)
+	// Only remove the exact singleton generated for Happy Eyeballs.
+	for _, key := range []string{"firewall", "finalRules"} {
+		rules, _ := settings[key].([]any)
+		if len(rules) == 1 {
+			rule, _ := rules[0].(map[string]any)
+			if len(rule) == 1 && rule["action"] == "allow" {
+				delete(settings, key)
+			}
 		}
 	}
-	if len(kept) == 0 {
-		delete(settings, "finalRules")
-		return
-	}
-	settings["finalRules"] = kept
-}
-
-func isDirectRacingAllow(rule map[string]any) bool {
-	if action, _ := rule["action"].(string); action != "allow" {
-		return false
-	}
-	if _, ok := rule["ip"]; ok {
-		return false
-	}
-	if _, ok := rule["port"]; ok {
-		return false
-	}
-	return true
 }
 
 func applyFreedomHappyEyeballs(outbound map[string]any) {
@@ -387,7 +356,9 @@ func applyFreedomHappyEyeballs(outbound map[string]any) {
 	}
 	settings["domainStrategy"] = "AsIs"
 	if tag, _ := outbound["tag"].(string); tag == "direct" {
-		ensureDirectAllowFinalRule(settings)
+		if !hasAnyXrayKey(settings, "firewall", "finalRules") {
+			settings["firewall"] = []any{map[string]any{"action": "allow"}}
+		}
 	}
 	stream, _ := outbound["streamSettings"].(map[string]any)
 	if stream == nil {

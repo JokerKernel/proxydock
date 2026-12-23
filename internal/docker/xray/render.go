@@ -277,7 +277,7 @@ func xrayBlockedDestinations() []string {
 }
 
 func blockedOutbound() xrayOutbound {
-	return xrayOutbound{Protocol: "blackhole", Settings: map[string]any{}, Tag: "private-block"}
+	return xrayOutbound{Protocol: "freedom", Settings: accesspolicy.BlockSettings(), Tag: "private-block"}
 }
 
 func directOutbound() xrayOutbound {

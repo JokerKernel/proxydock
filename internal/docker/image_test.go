@@ -101,7 +101,11 @@ func TestLatestUpgradeRefreshesDigestAndRollsBack(t *testing.T) {
 	}
 	oldState := readFile(t, m.paths.State())
 	oldCompose := readFile(t, m.paths.Compose())
-	fake.latestVersion = "26.4.2"
+	oldConfig := readFile(t, m.paths.Config())
+	if !bytes.Contains(oldConfig, []byte(`"blackhole"`)) {
+		t.Fatal("expected legacy block")
+	}
+	fake.latestVersion = "26.12.22"
 	fake.latestImageID = "sha256:" + strings.Repeat("c", 64)
 	fake.healthFailures = 1
 	if err := m.Upgrade(ctx, "latest"); err == nil {
@@ -114,6 +118,9 @@ func TestLatestUpgradeRefreshesDigestAndRollsBack(t *testing.T) {
 	if md.ImageID != oldMD.ImageID || md.Channel != "latest" || fake.container.Image != oldMD.ImageID || !fake.container.State.Running || !bytes.Equal(oldState, readFile(t, m.paths.State())) || !bytes.Equal(oldCompose, readFile(t, m.paths.Compose())) {
 		t.Fatal("failed latest upgrade did not restore deployment")
 	}
+	if !bytes.Equal(oldConfig, readFile(t, m.paths.Config())) {
+		t.Fatal("failed upgrade changed config")
+	}
 	if _, err := m.Service(ctx, "stop"); err != nil {
 		t.Fatal(err)
 	}
@@ -124,8 +131,12 @@ func TestLatestUpgradeRefreshesDigestAndRollsBack(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if md.ImageID != fake.latestImageID || md.RequestedVersion != "26.4.2" || fake.container.Image != md.ImageID || fake.container.State.Running {
+	if md.ImageID != fake.latestImageID || md.RequestedVersion != "26.12.22" || fake.container.Image != md.ImageID || fake.container.State.Running {
 		t.Fatal("latest upgrade did not refresh digest while preserving stopped state")
+	}
+	_, updated, err := m.managedConfig()
+	if err != nil || !bytes.Contains(updated, []byte(`"firewall"`)) || bytes.Contains(updated, []byte(`"blackhole"`)) {
+		t.Fatalf("firewall migration failed: %v", err)
 	}
 	fake.calls = nil
 	if _, err := m.Service(ctx, "start"); err != nil {

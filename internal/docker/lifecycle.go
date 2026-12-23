@@ -152,10 +152,18 @@ func (m *Manager) probeCapabilities(ctx context.Context, md Metadata) error {
 	if err != nil {
 		return err
 	}
+	server, err = m.codec.FirewallForVersion(server, md.Version)
+	if err != nil {
+		return err
+	}
 	if err = m.validateBytesFor(ctx, md, server, "服务端配置"); err != nil {
 		return fmt.Errorf("镜像不支持受管服务端配置: %w", err)
 	}
 	client, err := m.codec.RenderClient(n)
+	if err != nil {
+		return err
+	}
+	client, err = m.codec.FirewallForVersion(client, md.Version)
 	if err != nil {
 		return err
 	}
@@ -279,12 +287,26 @@ func (m *Manager) upgrade(ctx context.Context, version, network, runUser string)
 			return err
 		}
 		var state State
+		var migrated []byte
 		hasNode := false
 		if s, b, e := m.managedConfig(); e == nil {
 			state = s
 			hasNode = true
-			if err = m.validateBytes(ctx, md, b); err != nil {
+			next, err := m.codec.FirewallForVersion(b, md.Version)
+			if err != nil {
 				return err
+			}
+			if err = m.validateBytes(ctx, md, next); err != nil {
+				return err
+			}
+			if sum := digest(next); sum != state.Node.ConfigSHA256 {
+				dir, err := m.backupConfiguration(b)
+				if err != nil {
+					return err
+				}
+				m.logBackup(dir)
+				migrated = next
+				state.Node.ConfigSHA256 = sum
 			}
 		} else if !os.IsNotExist(e) {
 			return e
@@ -303,6 +325,12 @@ func (m *Manager) upgrade(ctx context.Context, version, network, runUser string)
 			return err
 		}
 		fail := func(e error) error { return m.rollback(j, e) }
+		if migrated != nil {
+			if err = atomicWrite(m.paths.Config(), migrated, 0600); err != nil {
+				return fail(err)
+			}
+			m.op(phaseApply, levelStep, "更新配置", "适配目标镜像的出站防火墙规则")
+		}
 		if err = atomicWrite(m.paths.Compose(), compose, 0600); err != nil {
 			return fail(err)
 		}
