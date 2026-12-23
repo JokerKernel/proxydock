@@ -77,6 +77,10 @@ sudo proxydock config set log warning
 sudo proxydock config set outbound-ip prefer-ipv6
 sudo proxydock config set fallback-ip ipv4-only
 
+# 已启用回落防护的 REALITY 节点可分别设置两个开关，关闭时用 off
+sudo proxydock config set fallback-exact-domain on
+sudo proxydock config set fallback-http-domain on
+
 # 完整生成会覆盖手动配置；默认保留凭据和线路
 sudo proxydock config generate --port 8443 --force
 
@@ -88,6 +92,10 @@ sudo proxydock config reset --rotate-certificate --yes
 ```
 
 DNS 支持 `system`、`public-cloudflare`、`public-google`、`doh-cloudflare`、`doh-google`；地址族策略支持 `prefer-ipv4`、`prefer-ipv6`、`ipv4-only`、`ipv6-only`、`unset`。
+
+在「服务端配置 → 修改配置 → 6. 回落防护设置」中可独立切换两个选项，默认均关闭。严格模式开启时只匹配完整 SNI 域名，关闭时也允许其子域名。HTTP Host 限制开启时，明文 HTTP 请求也按同一规则检查 Host。
+
+每次切换都会校验并备份配置，重启容器并检查运行状态，失败时回滚。已停止的容器会启动。无需重新生成配置或更新客户端。如果回落规则已手动修改且无法安全识别，程序会拒绝覆盖。
 
 编辑器打开候选副本，校验通过后才提交正式文件。主节点和落地线路的受管 UUID、密钥、监听地址、端口、传输方式、SNI 与证书引用，以及 REALITY 回落入站和目标，通过专用入口修改；手动编辑破坏这些字段时会拒绝提交。其他无关 JSON 字段可保留。
 

@@ -166,14 +166,10 @@ func renderFallbackGuardServer(n model.Node) ([]byte, error) {
 	if err != nil {
 		return nil, fmt.Errorf("解析 REALITY target 端口 %s: %w", rawPort, err)
 	}
-	destOverride := []string{"tls"}
-	if n.XrayFallbackHTTPDomain {
-		destOverride = []string{"http", "tls"}
-	}
 	tunnel := tunnelInbound{
 		Listen: "127.0.0.1", Tag: fallbackGuardInboundTag, Port: n.XrayFallbackPort, Protocol: "tunnel",
 		Settings: tunnelSettings{Address: host, Port: targetPort, Network: "tcp"},
-		Sniffing: sniffingSettings{Enabled: true, DestOverride: destOverride, RouteOnly: true},
+		Sniffing: sniffingSettings{Enabled: true, DestOverride: fallbackOverrides(n), RouteOnly: true},
 	}
 	stream := streamSettings{Network: "raw", Security: "reality", RealitySettings: serverRealitySettings{
 		Show: false, Target: net.JoinHostPort("127.0.0.1", strconv.Itoa(n.XrayFallbackPort)), Xver: 0,
@@ -186,23 +182,7 @@ func renderFallbackGuardServer(n model.Node) ([]byte, error) {
 		StreamSettings: &stream, Tag: n.InboundTag, Sniffing: &sniffing,
 	}
 	routing := privateNetworkRouting()
-	fallbackDomain := n.SNI
-	if n.XrayFallbackExactDomain {
-		fallbackDomain = xrayFullDomain(n.SNI)
-	}
-	fallbackRules := []routingRule{
-		// Without HTTP sniffing, routing uses the configured tunnel
-		// destination and does not restrict the plaintext HTTP Host header.
-		{InboundTag: []string{fallbackGuardInboundTag}, Domain: []string{fallbackDomain}, OutboundTag: fallbackDirectOutboundTag},
-	}
-	if n.XrayFallbackHTTPDomain {
-		fallbackRules = []routingRule{
-			{InboundTag: []string{fallbackGuardInboundTag}, Protocol: []string{"tls"}, Domain: []string{fallbackDomain}, OutboundTag: fallbackDirectOutboundTag},
-			{InboundTag: []string{fallbackGuardInboundTag}, Protocol: []string{"http"}, Domain: []string{fallbackDomain}, OutboundTag: fallbackDirectOutboundTag},
-		}
-	}
-	fallbackRules = append(fallbackRules, routingRule{InboundTag: []string{fallbackGuardInboundTag}, OutboundTag: "private-block"})
-	routing.Rules = append(fallbackRules, routing.Rules...)
+	routing.Rules = append(fallbackRules(n), routing.Rules...)
 	v := xrayConfig{
 		Log:       map[string]any{"loglevel": "warning"},
 		DNS:       systemDNS(),
@@ -212,6 +192,35 @@ func renderFallbackGuardServer(n model.Node) ([]byte, error) {
 	}
 	return marshalXray(v)
 }
+
+func fallbackOverrides(n model.Node) []string {
+	destOverride := []string{"tls"}
+	if n.XrayFallbackHTTPDomain {
+		destOverride = []string{"http", "tls"}
+	}
+	return destOverride
+}
+
+func fallbackRules(n model.Node) []routingRule {
+	fallbackDomain := "domain:" + n.SNI
+	if n.XrayFallbackExactDomain {
+		fallbackDomain = xrayFullDomain(n.SNI)
+	}
+	rules := []routingRule{
+		// Without HTTP sniffing, routing uses the configured tunnel
+		// destination and does not restrict the plaintext HTTP Host header.
+		{InboundTag: []string{fallbackGuardInboundTag}, Domain: []string{fallbackDomain}, OutboundTag: fallbackDirectOutboundTag},
+	}
+	if n.XrayFallbackHTTPDomain {
+		rules = []routingRule{
+			{InboundTag: []string{fallbackGuardInboundTag}, Protocol: []string{"tls"}, Domain: []string{fallbackDomain}, OutboundTag: fallbackDirectOutboundTag},
+			{InboundTag: []string{fallbackGuardInboundTag}, Protocol: []string{"http"}, Domain: []string{fallbackDomain}, OutboundTag: fallbackDirectOutboundTag},
+		}
+	}
+	rules = append(rules, routingRule{InboundTag: []string{fallbackGuardInboundTag}, OutboundTag: "private-block"})
+	return rules
+}
+
 func xrayFullDomain(name string) string {
 	return "full:" + name
 }

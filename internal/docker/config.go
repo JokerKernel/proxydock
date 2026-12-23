@@ -566,6 +566,10 @@ func settingSummary(setting, value string) string {
 		return "出站 IP " + value
 	case "fallback-ip":
 		return "回落 IP " + value
+	case "fallback-exact-domain":
+		return "严格模式 " + switchLabel(value == "on")
+	case "fallback-http-domain":
+		return "HTTP Host 限制 " + switchLabel(value == "on")
 	default:
 		return setting + " " + value
 	}
@@ -581,7 +585,10 @@ func formatPorts(ports []int) string {
 func (m *Manager) PatchSetting(ctx context.Context, setting, value string) error {
 	value = strings.ToLower(strings.TrimSpace(value))
 	var values []string
+	guardSetting := setting == "fallback-exact-domain" || setting == "fallback-http-domain"
 	switch setting {
+	case "fallback-exact-domain", "fallback-http-domain":
+		values = []string{"on", "off"}
 	case "dns":
 		values = m.codec.DNSProfiles()
 	case "log":
@@ -607,6 +614,14 @@ func (m *Manager) PatchSetting(ctx context.Context, setting, value string) error
 		}
 		var patched []byte
 		switch setting {
+		case "fallback-exact-domain", "fallback-http-domain":
+			old := s.Node
+			if setting == "fallback-exact-domain" {
+				s.Node.XrayFallbackExactDomain = value == "on"
+			} else {
+				s.Node.XrayFallbackHTTPDomain = value == "on"
+			}
+			patched, err = m.codec.PatchFallbackPolicy(b, old, s.Node)
 		case "dns":
 			patched, err = m.codec.PatchDNSProfile(b, value)
 		case "log":
@@ -624,7 +639,7 @@ func (m *Manager) PatchSetting(ctx context.Context, setting, value string) error
 		if err != nil {
 			return err
 		}
-		if s.Node.AccessPolicy.Active() {
+		if !guardSetting && s.Node.AccessPolicy.Active() {
 			patched, err = m.codec.PatchAccessPolicy(patched, s.Node, s.Node)
 			if err != nil {
 				return err

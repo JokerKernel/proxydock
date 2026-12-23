@@ -136,7 +136,7 @@ func (m *Manager) Command() *cobra.Command {
 	}})
 	config.AddCommand(&cobra.Command{Use: "validate", Short: "使用固定镜像校验正式配置", Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, _ []string) error { return m.Validate(cmd.Context()) }})
 	config.AddCommand(&cobra.Command{Use: "edit", Short: "编辑配置副本并事务应用", Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, _ []string) error { return m.Edit(cmd.Context(), cmd.InOrStdin()) }})
-	settings := &cobra.Command{Use: "set <dns|log|outbound-ip|fallback-ip|network|user> <value>", Short: "修改 DNS、日志、地址族、网络方式或运行用户", Args: cobra.ExactArgs(2), RunE: func(cmd *cobra.Command, args []string) error {
+	settings := &cobra.Command{Use: "set <dns|log|outbound-ip|fallback-ip|fallback-exact-domain|fallback-http-domain|network|user> <value>", Short: "修改 DNS、日志、地址族、回落防护（on/off）、网络方式或运行用户", Args: cobra.ExactArgs(2), RunE: func(cmd *cobra.Command, args []string) error {
 		if args[0] == "network" {
 			return m.SetNetwork(cmd.Context(), args[1])
 		}

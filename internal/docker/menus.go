@@ -491,7 +491,7 @@ func (m *Manager) configMenu(ctx context.Context, u *ui) error {
 		m.printConfigCard(u)
 		u.menuChoice("1", "生成/更新配置（完整覆盖现有配置，不合并原配置）")
 		u.menuChoice("2", "查看配置（显示当前 JSON，含敏感凭据）")
-		u.menuChoice("3", "修改配置（DNS、出站 IP、重置节点与 SNI 检测）")
+		u.menuChoice("3", "修改配置（DNS、出站 IP、回落防护、重置节点与 SNI 检测）")
 		u.menuChoice("4", "编辑配置（vim / nano / vi）")
 		u.menuChoice("5", "日志级别（调整内核日志详细程度）")
 		u.menuChoice("6", "服务管理（启动、停止、状态与日志）")
@@ -704,7 +704,7 @@ func (m *Manager) modifyMenu(ctx context.Context, u *ui) error {
 		}
 		state, stateErr := m.LoadState()
 		tlsMode := stateErr == nil && state.Node.IsTLS()
-		hasFallback := stateErr == nil && state.Node.XrayFallbackGuard
+		hasFallback := stateErr == nil && !tlsMode && state.Node.XrayFallbackGuard
 		u.clearScreen()
 		u.pageHeader("Xray（Docker）", "修改配置")
 		m.printConfigCard(u)
@@ -718,11 +718,14 @@ func (m *Manager) modifyMenu(ctx context.Context, u *ui) error {
 		}
 		u.menuChoice("4", "出站 IP（优先或仅使用 IPv4 / IPv6）")
 		maxChoice := 4
-		fallbackChoice := 0
+		fallbackChoice, guardChoice := 0, 0
 		if hasFallback {
 			maxChoice++
 			fallbackChoice = maxChoice
 			u.menuChoice(strconv.Itoa(fallbackChoice), "回落 IP（回落访问目标站的 IPv4 / IPv6）")
+			maxChoice++
+			guardChoice = maxChoice
+			u.menuChoice(strconv.Itoa(guardChoice), "回落防护设置（严格模式与 HTTP Host 限制）")
 		}
 		maxChoice++
 		dnsChoice := maxChoice
@@ -759,6 +762,9 @@ func (m *Manager) modifyMenu(ctx context.Context, u *ui) error {
 			err = m.strategyMenu(ctx, u, "outbound-ip")
 		case choice == fallbackChoice:
 			err = m.strategyMenu(ctx, u, "fallback-ip")
+		case choice == guardChoice:
+			shouldPause = false
+			err = m.fallbackGuardMenu(ctx, u)
 		case choice == dnsChoice:
 			err = m.dnsMenu(ctx, u)
 		case sniChoice > 0 && choice == sniChoice:
@@ -2061,5 +2067,53 @@ func landingProtocolLabel(security string) string {
 		return "VLESS + RAW + REALITY + Vision"
 	default:
 		return strings.ToUpper(strings.TrimSpace(security))
+	}
+}
+
+func switchLabel(on bool) string {
+	if on {
+		return "[开启]"
+	}
+	return "[关闭]"
+}
+
+func (m *Manager) fallbackGuardMenu(ctx context.Context, u *ui) error {
+	for {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		state, err := m.LoadState()
+		if err != nil {
+			return err
+		}
+		n := state.Node
+		if n.IsTLS() || !n.XrayFallbackGuard {
+			return fmt.Errorf("未启用 REALITY 回落防护")
+		}
+		u.clearScreen()
+		u.pageHeader("Xray（Docker）", "回落防护设置")
+		fmt.Fprintln(u.out, "当前 SNI", n.SNI)
+		fmt.Fprintln(u.out, "选择即切换。校验通过后自动备份并重启容器，失败时回滚。")
+		u.menuChoice("1", "严格模式 "+switchLabel(n.XrayFallbackExactDomain)+"（开启后只允许完整 SNI 域名，关闭时也允许子域名）")
+		u.menuChoice("2", "HTTP Host 限制 "+switchLabel(n.XrayFallbackHTTPDomain)+"（开启后按上述域名规则检查明文 HTTP Host）")
+		u.menuChoice("0/q", "返回")
+		choice, err := u.chooseNumber("请选择", 0, 2, 0)
+		if err != nil || choice == 0 {
+			return err
+		}
+		setting, current := "fallback-exact-domain", n.XrayFallbackExactDomain
+		if choice == 2 {
+			setting, current = "fallback-http-domain", n.XrayFallbackHTTPDomain
+		}
+		value := "on"
+		if current {
+			value = "off"
+		}
+		if err = m.PatchSetting(ctx, setting, value); err != nil {
+			return err
+		}
+		if err = u.pause(); err != nil {
+			return err
+		}
 	}
 }

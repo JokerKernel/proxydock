@@ -155,7 +155,7 @@ func xrayFallbackRuleProtocolMatches(rule map[string]any, protocol string) bool 
 }
 
 func xrayFallbackDomainContains(value any, sni string) bool {
-	return xrayStringListContains(value, sni) || xrayStringListContains(value, xrayFullDomain(sni))
+	return xrayStringListContains(value, sni) || xrayStringListContains(value, "domain:"+sni) || xrayStringListContains(value, xrayFullDomain(sni))
 }
 
 func xrayReplaceFallbackDomain(rule map[string]any, oldSNI, nextSNI, protocol string) error {
@@ -168,6 +168,9 @@ func xrayReplaceFallbackDomain(rule map[string]any, oldSNI, nextSNI, protocol st
 		switch value {
 		case oldSNI:
 			values[index] = nextSNI
+			matches++
+		case "domain:" + oldSNI:
+			values[index] = "domain:" + nextSNI
 			matches++
 		case xrayFullDomain(oldSNI):
 			values[index] = xrayFullDomain(nextSNI)
