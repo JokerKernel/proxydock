@@ -25,7 +25,7 @@ func TestStandaloneCommandTree(t *testing.T) {
 }
 
 func TestHelpAndVersionDoNotRequireRootOrDocker(t *testing.T) {
-	for _, args := range [][]string{{"--help"}, {"deploy", "--help"}, {"config", "--help"}, {"update", "--help"}, {"uninstall", "--help"}, {"--version"}, {"-v"}} {
+	for _, args := range [][]string{{"--help"}, {"deploy", "--help"}, {"config", "--help"}, {"update", "--help"}, {"uninstall", "--help"}, {"--version"}, {"-version"}, {"version"}} {
 		t.Run(strings.Join(args, " "), func(t *testing.T) {
 			var out bytes.Buffer
 			root := newCommand("v1.2.3\ncommit: source", docker.Options{
@@ -33,11 +33,10 @@ func TestHelpAndVersionDoNotRequireRootOrDocker(t *testing.T) {
 				RootCheck: func() error { t.Fatal("root check during help/version"); return nil },
 				LookPath:  func(string) (string, error) { t.Fatal("Docker check during help/version"); return "", nil },
 			})
-			root.SetArgs(args)
-			if err := root.Execute(); err != nil {
+			if err := Execute(root, args); err != nil {
 				t.Fatal(err)
 			}
-			if args[0] == "--version" || args[0] == "-v" {
+			if args[len(args)-1] != "--help" {
 				if got, want := out.String(), "proxydock v1.2.3\ncommit: source\n"; got != want {
 					t.Fatalf("version = %q, want %q", got, want)
 				}
@@ -59,5 +58,14 @@ func TestOperationsRequireRootBeforeCheckingDocker(t *testing.T) {
 		if err := root.Execute(); !errors.Is(err, want) {
 			t.Fatalf("%v: error=%v, want %v", args, err, want)
 		}
+	}
+}
+
+func TestVersionShorthandRemoved(t *testing.T) {
+	root := newCommand("test", docker.Options{
+		RootCheck: func() error { t.Fatal("unexpected root check"); return nil },
+	})
+	if err := Execute(root, []string{"-v"}); err == nil {
+		t.Fatal("unexpected support for -v")
 	}
 }

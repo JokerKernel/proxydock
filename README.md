@@ -49,7 +49,10 @@ sudo install -m 0755 proxydock /usr/local/sbin/proxydock
 
 ```bash
 proxydock --help
+# 查看程序版本和构建信息，以下三种写法任选其一
 proxydock --version
+proxydock -version
+proxydock version
 
 # 更新管理程序；卸载程序保留容器、镜像和节点数据
 sudo proxydock update

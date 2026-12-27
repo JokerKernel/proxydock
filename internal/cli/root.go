@@ -13,6 +13,16 @@ import (
 	"proxydock/internal/terminal"
 )
 
+// Execute accepts the single-dash spelling only for standalone version queries.
+// Cobra otherwise interprets -version as a group of shorthand flags.
+func Execute(root *cobra.Command, args []string) error {
+	if len(args) == 1 && args[0] == "-version" {
+		args = []string{"--version"}
+	}
+	root.SetArgs(args)
+	return root.Execute()
+}
+
 // New creates the standalone Docker manager without native kernel dependencies.
 func New(version string) *cobra.Command {
 	return newCommand(version, docker.Options{
@@ -37,6 +47,7 @@ func newCommandWithUpdater(version string, opts docker.Options, update func(cont
 	}
 	root = docker.New(opts).Command()
 	root.Version = version
+	root.Flags().Bool("version", false, "查看 ProxyDock 版本和构建信息（也可用 -version）")
 	root.SetVersionTemplate("{{.Name}} {{.Version}}\n")
 	root.SetIn(os.Stdin)
 	if opts.Out != nil {
@@ -45,6 +56,14 @@ func newCommandWithUpdater(version string, opts docker.Options, update func(cont
 	if opts.ErrOut != nil {
 		root.SetErr(opts.ErrOut)
 	}
+	root.AddCommand(&cobra.Command{
+		Use: "version", Short: "查看 ProxyDock 版本和构建信息", Args: cobra.NoArgs,
+		// Version queries do not require the inherited root check.
+		PersistentPreRunE: func(*cobra.Command, []string) error { return nil },
+		Run: func(cmd *cobra.Command, _ []string) {
+			cmd.Println(root.Name(), root.Version)
+		},
+	})
 	root.AddCommand(managementCommand("update", update), managementCommand("uninstall", update))
 	return root
 }

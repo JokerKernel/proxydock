@@ -11,7 +11,7 @@ import (
 )
 
 func main() {
-	if err := cli.New(version.String()).Execute(); err != nil {
+	if err := cli.Execute(cli.New(version.String()), os.Args[1:]); err != nil {
 		if errors.Is(err, context.Canceled) {
 			os.Exit(130)
 		}
